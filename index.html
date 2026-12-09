@@ -311,7 +311,7 @@ const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
 function findCols(rows,r,names){ /* cari kolom berdasarkan judul kolom di baris r */
   const o={};(rows[r]||[]).forEach((v,c)=>{const n=norm(v);for(const k in names){if(o[k]==null&&names[k](n,c))o[k]=c}});return o}
 function parseKet(rows){
-  const out={expenses:[],kecil:[],kasir:[],besar:[],transfers:[],setoran:0,pph:null};
+  const out={expenses:[],kecil:[],kasir:[],besar:[],transfers:[],approves:[],setoran:0,pph:null};
   const N=rows.length;
   /* --- pengeluaran: kolom dengan judul "Pengeluaran yang belum dicatat", jumlahnya di kolom berikutnya / berjudul Jumlah --- */
   let eh=-1,ec=-1;
@@ -361,7 +361,7 @@ function parseKet(rows){
     const f=findCols(rows,th,{no:(n,c)=>n==='no'&&c<tc.tgl,jml:(n,c)=>/^jumlah/.test(n)&&c>tc.nama,ket:(n,c)=>n==='keterangan'&&c>tc.nama,bank:(n,c)=>n==='bank'&&c>tc.nama});
     for(let r=th+1;r<N;r++){
       const tgl=cell(rows,r,tc.tgl),amt=parseNum(cell(rows,r,f.jml)),ket=f.ket!=null?cell(rows,r,f.ket):'';
-      if(amt&&tgl&&(!ket||/belum/i.test(ket)))out.transfers.push({no:f.no!=null?cell(rows,r,f.no):'',tgl,nama:cell(rows,r,tc.nama),amt,ket,bank:f.bank!=null?cell(rows,r,f.bank):''});
+      if(amt&&tgl&&(!ket||/belum/i.test(ket)))(/approve/i.test(ket)?out.approves:out.transfers).push({no:f.no!=null?cell(rows,r,f.no):'',tgl,nama:cell(rows,r,tc.nama),amt,ket,bank:f.bank!=null?cell(rows,r,f.bank):''});
     }
   }
   /* --- PPh 23: judul kolom Nama + (PPh23 | Nominal), berurutan tanpa kolom kosong --- */
@@ -392,21 +392,7 @@ function parseKet(rows){
       out.pph={cols:best.cols.map(x=>({key:x.key,title:x.title})),rows:items,total:r2(items.reduce((s,x)=>s+x.amt,0)),sheetTotal};
     }
   }
-  /* --- Keterangan Selisih: judul "Keterangan Selisih", lalu kolom No | Keterangan | Jumlah --- */
-  out.ex={};
-  {let tr=-1,tc=0;
-    for(let r=0;r<N&&tr<0;r++)(rows[r]||[]).forEach((v,c)=>{if(tr<0&&/^keterangan selisih/.test(norm(v))){tr=r;tc=c}});
-    if(tr>=0){
-      let hr=-1,f=null;
-      for(let r=tr;r<=tr+3&&r<N&&hr<0;r++){const g=findCols(rows,r,{no:(n,c)=>(n==='no'||n==='no.')&&c>=tc,ket:(n,c)=>n==='keterangan'&&c>=tc,jml:(n,c)=>/^jumlah/.test(n)&&c>=tc,bank:(n,c)=>n==='bank'&&c>=tc});if(g.no!=null&&g.ket!=null&&g.jml!=null){hr=r;f=g}}
-      if(hr>=0)for(let r=hr+1;r<N;r++){
-        const no=cell(rows,r,f.no).toLowerCase(),ket=cell(rows,r,f.ket),amt=parseNum(cell(rows,r,f.jml)),bk=f.bank!=null?cell(rows,r,f.bank):'';
-        if(!no&&!ket&&amt==null){if(r>hr+1)break;else continue}
-        if(!ket||!amt)continue;
-        (out.ex[no||(bk?'@bank':'@auto')]=out.ex[no||(bk?'@bank':'@auto')]||[]).push({ket,amt:Math.abs(amt),bank:bk,no0:no});
-      }
-    }
-  }
+  out.ex={}; /* Keterangan Selisih tidak dibaca; gunakan baris "Transaksi belum approve" di tabel transfer */
   return out;
 }
 /* ===================== PARSE SHEET BERITA ACARA ===================== */
@@ -473,13 +459,13 @@ function fmtTransfers(list){
   });
   return parts.join(', ');
 }
-function explainSel(ket,no,h){
+function explainSel(ket,no,h,kind){
   const ex=ket&&ket.ex&&ket.ex[String(no).toLowerCase()];
   if(!ex||!ex.length||Math.abs(h)<0.5)return null;
   const a=Math.abs(h),used=r2(ex.reduce((s,e)=>s+e.amt,0)),rest=r2(a-used);
-  const parts=ex.map(e=>rp(e.amt)+' karena '+e.ket);
+  const bk=kind==='bank'&&h>0,parts=ex.map(e=>bk?e.ket+' '+rp(e.amt):rp(e.amt)+' karena '+e.ket);
   if(rest>=0.5)parts.push(rp(rest)+' karena pembulatan');
-  return {list:ex,used,rest,text:'Total '+(h>0?'lebih ':'kurang ')+rp(a)+' ('+parts.join(', ')+')'};
+  return {list:ex,used,rest,text:(kind==='bank'&&h>0?'Total transaksi belum approve di bank ':'Total '+(h>0?'lebih ':'kurang '))+rp(a)+' ('+parts.join(', ')+')'};
 }
 function compute(ket,ba){
   const R={warn:[...ba.warn],sections:[],notes:[],showSetoran:false,multi:null};
@@ -543,7 +529,14 @@ function compute(ket,ba){
     if(!m)m=ba.banks.find(b=>norm(b.desc)===tn);
     if(m){if(!m._o)m._g=r2(m._g+t.amt);(m._t=m._t||[]).push(t)} else unmatched.push(t);
   });
-  ba.banks.forEach(b=>{const r=mk(b,b._g,{t:b._t||[],kind:'bank'});rows3.push(r)});
+  (ket.approves||[]).forEach(t=>{
+    const ta=acct(t.bank),tn=norm(t.bank);
+    let m=null;
+    if(ta)m=ba.banks.find(b=>acct(b.desc)===ta);
+    if(!m)m=ba.banks.find(b=>norm(b.desc)===tn);
+    if(m){if(!m._o)m._g=r2(m._g+t.amt);(m._a=m._a||[]).push(t)} else unmatched.push(t);
+  });
+  ba.banks.forEach(b=>{const r=mk(b,b._g,{t:b._t||[],a:b._a||[],kind:'bank'});rows3.push(r)});
   R.sections.push({rows:rows3,total:tot(rows3),dec:true,heading:'Laporan Kas Besar dan Rekening Koran Bank :'});
   if(unmatched.length)R.warn.push('Ada '+unmatched.length+' transfer (total '+rp(sum(unmatched,x=>x.amt))+') yang rekening banknya tidak cocok dengan daftar rekening di sheet Berita Acara: '+unmatched.map(t=>t.tgl+' '+(t.nama||'')+' ['+t.bank+']').join('; ')+'. Periksa kolom Bank di sheet Ket.');
   R.unmatched=unmatched;
@@ -592,7 +585,7 @@ function compute(ket,ba){
     const v=R.kb.h,xp=explainSel(ket,R.kb.no,v); if(xp)add(R.kb.no,xp.text,xp.rest>=100000||xp.rest<-0.5); else add(R.kb.no,Math.abs(v)<1000?('Total '+(v>0?'lebih ':'kurang ')+rp(Math.abs(v))+' Pembulatan'):('Selisih kas besar '+(v>0?'lebih ':'kurang ')+rp(Math.abs(v))),Math.abs(v)>=1000);
   }
   rows3.forEach(r=>{
-    if(r.kind==='bank'&&(!r.t||!r.t.length)){const xp=explainSel(ket,r.no,r.h);if(xp)add(r.no,xp.text,xp.rest>=100000||xp.rest<-0.5)}
+    if(r.kind==='bank'&&r.a&&r.a.length)add(r.no,'Total transaksi belum approve di bank '+rp(r2(sum(r.a,x=>x.amt)))+' ('+r.a.map(x=>(x.nama&&x.nama!=='-'?x.nama+' ':'')+rp(x.amt)).join(', ')+')');
     if(!r.t||!r.t.length)return;
     const orig=ba.notes.find(x=>x.no.toLowerCase()===r.no.toLowerCase()&&/transfer/i.test(x.text));
     let suffix='';
@@ -806,8 +799,11 @@ function collectSelisih(keys){
     rep.sections.forEach(sec=>sec.rows.forEach(r=>{
       const base={label:r.no+'. '+r.desc,buku:r.f,opn:r.g,h:r.h,dec:sec.dec,kind:r.kind};
       if(Math.abs(r.h)>=0.5){
-        if(r.kind==='bank'&&r.t&&r.t.length&&Math.abs(r.h-r2(r.t.reduce((s,t)=>s+t.amt,0)))<1){
-          items.push(Object.assign(base,{st:'transfer',detail:r.t.map(t=>t.tgl+' · '+(t.nama&&t.nama!=='-'?t.nama:'(tanpa nama)')+' · '+rp(t.amt)),cek:'Transfer ini sudah masuk rekening tetapi belum diinput di sistem. Setelah diinput, saldo akhir di sistem berubah dan selisih hilang.'}));
+        const ta0=r.kind==='bank'?r2((r.t||[]).reduce((s,t)=>s+t.amt,0)+(r.a||[]).reduce((s,t)=>s+t.amt,0)):0;
+        if(r.kind==='bank'&&r.a&&r.a.length&&!(r.t&&r.t.length)&&Math.abs(r.h-ta0)<1){
+          items.push(Object.assign(base,{st:'jelas',detail:r.a.map(t=>(t.nama&&t.nama!=='-'?t.nama:'(tanpa nama)')+' · '+rp(t.amt)),cek:'Selisih ini adalah transaksi belum approve di bank dan sudah dijelaskan di sheet "'+b.ketName+'".'}));
+        }else if(r.kind==='bank'&&((r.t&&r.t.length)||(r.a&&r.a.length))&&Math.abs(r.h-ta0)<1){
+          items.push(Object.assign(base,{st:'transfer',detail:(r.t||[]).map(t=>t.tgl+' · '+(t.nama&&t.nama!=='-'?t.nama:'(tanpa nama)')+' · '+rp(t.amt)).concat((r.a||[]).map(t=>'Belum approve · '+(t.nama&&t.nama!=='-'?t.nama:'(tanpa nama)')+' · '+rp(t.amt))),cek:'Transfer ini sudah masuk rekening tetapi belum diinput di sistem. Setelah diinput, saldo akhir di sistem berubah dan selisih hilang.'}));
         }else if(explainSel({ex:rep.ex},r.no,r.h)){
           const xp=explainSel({ex:rep.ex},r.no,r.h),ok=xp.rest<100000&&xp.rest>=-0.5;
           items.push(Object.assign(base,{st:ok?'jelas':'cek',detail:xp.list.map(e=>rp(e.amt)+' · '+e.ket).concat(xp.rest>=0.5?[rp(xp.rest)+' · pembulatan / belum dijelaskan']:[]),cek:ok?'Selisih sudah dijelaskan di sheet "'+b.ketName+'" (Keterangan Selisih).':'Sebagian selisih ('+rp(Math.abs(xp.rest))+') belum dijelaskan di sheet "'+b.ketName+'" (Keterangan Selisih).'}));
@@ -1014,7 +1010,7 @@ function buildBA(wb,name,d,refs){
       else if(x.kind==='kb')gv={formula:refs.besar,result:x.g};
       else if(x.kind==='pen'&&!rep.multi){const pit=sec.rows.findIndex(z=>z.kind==='pit');const pr=pit>=0?first+pit:null;
         gv={formula:refs.besar+(pr?'-'+G+pr:'')+(rep.setoran?'+'+rep.setoran:''),result:x.g};}
-      else if(x.kind==='bank'&&x.t&&x.t.length&&Math.abs(x.h-x.t.reduce((s,t)=>s+t.amt,0))<1){const tsum=x.t.reduce((s,t)=>s+t.amt,0);gv={formula:F+r+'+'+tsum,result:x.g};}
+      else if(x.kind==='bank'&&((x.t&&x.t.length)||(x.a&&x.a.length))&&Math.abs(x.h-((x.t||[]).concat(x.a||[])).reduce((s,t)=>s+t.amt,0))<1){const tsum=r2(((x.t||[]).concat(x.a||[])).reduce((s,t)=>s+t.amt,0));gv={formula:F+r+'+'+tsum,result:x.g};}
       else gv=x.g;
       xc(ws,G+r,gv,{box:1,fmt});
       xc(ws,H+r,{formula:'G'+r+'-'+F+r,result:x.h},{box:1,fmt});
