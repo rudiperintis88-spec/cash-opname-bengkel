@@ -1133,7 +1133,7 @@ $('#mXls').onclick=()=>{const d=DET[MODAL];if(d)exportSelisih(keysFor(ACTIVE),d.
 $('#mPdf').onclick=()=>{const d=DET[MODAL];if(d)exportDetailPdf(keysFor(ACTIVE),d.sts,d.t+' '+scopeLabel())};
 /* ===================== EXPORT PDF (langsung unduh, tanpa dialog cetak) ===================== */
 function pdfOk(){return window.jspdf&&window.jspdf.jsPDF}
-function pdfNew(){const {jsPDF}=window.jspdf;return new jsPDF({orientation:'landscape',unit:'mm',format:[215,330]})}
+function pdfNew(){const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:[215,330]});const ap=doc.addPage.bind(doc);doc.addPage=function(f,o){return ap(f||[215,330],o||'landscape')};return doc}
 const PDF_M=12;
 const PDF_GRID={theme:'grid',styles:{font:'times',fontSize:9,cellPadding:1.3,lineColor:[0,0,0],lineWidth:.1,textColor:[0,0,0],valign:'middle'},headStyles:{fillColor:[217,217,217],textColor:[0,0,0],fontStyle:'bold',halign:'center'}};
 function pdfFooter(doc){
@@ -1453,16 +1453,36 @@ function buildPph(wb,name,d,label){
   return ws;
 }
 function pdfPph(doc,d,k,first){
-  const M=PDF_M,p=d.ket.pph,W=doc.internal.pageSize.getWidth(),cols=pphCols(p),lab=d.label||(CFG.branches.find(x=>x.key===k)||{}).label||'';
-  if(!first)doc.addPage();
+  /* halaman portrait; bila baris banyak, daftar dibagi dua tabel berdampingan */
+  const M=PDF_M,p=d.ket.pph,cols=pphCols(p),lab=d.label||(CFG.branches.find(x=>x.key===k)||{}).label||'';
+  doc.addPage([215,330],'portrait');
+  if(first)doc.deletePage(1);
+  const W=doc.internal.pageSize.getWidth(),UW=W-2*M;
   doc.setFont('times','bold');doc.setFontSize(14);doc.text('PPh 23 — '+lab,M,M+2);
   doc.setFont('times','normal');doc.setFontSize(9);doc.text(d.ba.title||'',M,M+7);
-  const chk=pphCheck(d);let y=M+11;chk.forEach(x=>{doc.setTextColor(x.ok?6:180,x.ok?118:35,x.ok?71:24);doc.text((x.ok?'✓ ':'! ').replace('✓','v')+x.t,M,y);y+=4.2});doc.setTextColor(0);
-  const ai=cols.findIndex(c=>c.key==='amt')+1;
-  const body=p.rows.map((r,i)=>[i+1].concat(cols.map(c=>c.key==='amt'?fmt(r.amt):(r[c.key]||''))));
-  body.push([{content:'Total ('+p.rows.length+' baris)',colSpan:ai,styles:{fontStyle:'bold'}},{content:fmt(p.total),styles:{fontStyle:'bold',halign:'right'}}].concat(Array(cols.length-ai).fill('')));
-  const cs={0:{cellWidth:10,halign:'center'}};cs[ai]={halign:'right',cellWidth:30};
-  doc.autoTable(Object.assign({},PDF_GRID,{startY:y+1,margin:{left:M,right:M},head:[['No'].concat(cols.map(c=>c.title))],body,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.7}),columnStyles:cs,showHead:'everyPage'}));
+  let y=M+11;
+  pphCheck(d).forEach(x=>{doc.setTextColor(x.ok?6:180,x.ok?118:35,x.ok?71:24);const ls=doc.splitTextToSize((x.ok?'v ':'! ')+x.t,UW);doc.text(ls,M,y);y+=4.2*ls.length});doc.setTextColor(0);
+  const ai=cols.findIndex(c=>c.key==='amt')+1,n=p.rows.length;
+  const row=(r,i)=>[i+1].concat(cols.map(c=>c.key==='amt'?fmt(r.amt):(r[c.key]||'')));
+  const totRow=()=>[{content:'Total ('+n+' baris)',colSpan:ai,styles:{fontStyle:'bold'}},{content:fmt(p.total),styles:{fontStyle:'bold',halign:'right'}}].concat(Array(cols.length-ai).fill(''));
+  const split=n>80,gap=4,tw=split?(UW-gap)/2:UW,cap=66;
+  const cs={0:{cellWidth:split?7:10,halign:'center'}};cs[ai]={halign:'right',cellWidth:split?17:30};
+  const style=Object.assign({},PDF_GRID.styles,{fontSize:split||n>55?6.5:8,cellPadding:split?.5:n>55?.4:.7});
+  const subRow=(rows,lbl)=>[{content:lbl+' ('+rows.length+' baris)',colSpan:ai,styles:{fontStyle:'bold'}},{content:fmt(rows.reduce((s,r)=>s+r.amt,0)),styles:{fontStyle:'bold',halign:'right'}}].concat(Array(cols.length-ai).fill(''));
+  const draw=(rows,startIdx,left,startY,withTotal,sub)=>{
+    const body=rows.map((r,i)=>row(r,startIdx+i));if(withTotal)body.push(totRow());if(sub)body.push(subRow(rows,'Subtotal'));
+    doc.autoTable(Object.assign({},PDF_GRID,{startY,margin:{left,right:W-left-tw},tableWidth:tw,head:[['No'].concat(cols.map(c=>c.title))],body,styles:style,columnStyles:cs,showHead:'firstPage'}));
+    return doc.lastAutoTable.finalY;
+  };
+  if(!split){draw(p.rows,0,M,y+1,true);return}
+  for(let o=0,pg=0;o<n;o+=2*cap,pg++){
+    if(pg>0){doc.addPage([215,330],'portrait');y=M}
+    const chunk=p.rows.slice(o,o+2*cap),h=Math.ceil(chunk.length/2),last=o+2*cap>=n;
+    const f1=draw(chunk.slice(0,h),o,M,y+1,false,true),f2=draw(chunk.slice(h),o+h,M+tw+gap,y+1,false,true);
+    if(last){
+      doc.autoTable(Object.assign({},PDF_GRID,{startY:Math.max(f1,f2)+2,margin:{left:M,right:M},tableWidth:UW,head:[],body:[[{content:'Grand Total ('+n+' baris)',styles:{fontStyle:'bold',halign:'right'}},{content:fmt(p.total),styles:{fontStyle:'bold',halign:'right'}}]],styles:Object.assign({},style,{fontSize:8,cellPadding:.8}),columnStyles:{0:{cellWidth:UW-40},1:{cellWidth:40}}}));
+    }
+  }
 }
 async function exportPphXlsx(){
   if(ROLE!=='master'){flash('Akses hanya lihat: export dinonaktifkan.');return}
