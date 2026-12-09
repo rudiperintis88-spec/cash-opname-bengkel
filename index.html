@@ -674,7 +674,7 @@ async function loadAll(){
   const errors=[],usedSnap=[],data={};
   await Promise.all(CFG.branches.map(async b=>{
     const res={};
-    for(const [k,gid,nm,cols] of [['ket',b.ketGid,b.ketName,'A1:Z700'],['ba',b.baGid,b.baName,'A1:Z200']]){
+    for(const [k,gid,nm,cols] of [['ket',b.ketGid,b.ketName,'A1:AZ700'],['ba',b.baGid,b.baName,'A1:Z200']]){
       try{
         if(MCP){
           res[k]=await readMcp(nm,cols);
