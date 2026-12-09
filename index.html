@@ -1278,11 +1278,11 @@ function stSigners(k,t,d){
   const s=ST_NAMES[k+'|'+t]||{},ia=stFind(d,/audit/i),ad=stFind(d,/administrasi/i);
   const v=(f,dn,dr)=>({f,name:s[f]!=null?s[f]:dn,role:s[f+'r']!=null?s[f+'r']:dr});
   return [
-    {title:'Internal Audit',people:[v('c',ia[0]?ia[0].name:'Rudi','Internal Audit'),v('c2',ia[1]?ia[1].name:'','Internal Audit')]},
-    {title:'Kepala Administrasi',people:[v('d',ad[0]?ad[0].name:'','Kepala Administrasi')]},
-    {title:'Mengetahui',people:[v('e',ST_HEAD[k]||'','Kepala Bengkel')]},
-    {title:'Yang Menyerahkan',people:[v('a','','')]},
-    {title:'Yang Menerima',people:[v('b','','')]}
+    {title:'Diperiksa Oleh',people:[v('c',ia[0]?ia[0].name:'Rudi','Internal Audit'),v('c2',ia[1]?ia[1].name:'','Internal Audit')]},
+    {title:'Disetujui Oleh',people:[v('d',ad[0]?ad[0].name:'','Kepala Administrasi')]},
+    {title:'Diketahui Oleh',people:[v('e',ST_HEAD[k]||'','Kepala Bengkel')]},
+    {title:'Diserahkan Oleh',people:[v('a','','')]},
+    {title:'Diterima Oleh',people:[v('b','','')]}
   ];
 }
 function stSet(k,t,f,v){const id=k+'|'+t,s=Object.assign({},ST_NAMES[id]||{});s[f]=v;ST_NAMES[id]=s;try{localStorage.setItem('co_st2',JSON.stringify(ST_NAMES))}catch(e){}}
