@@ -1142,19 +1142,18 @@ function pdfFooter(doc){
   for(let i=1;i<=n;i++){doc.setPage(i);const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();doc.setFont('times','normal');doc.setFontSize(8);doc.setTextColor(110);
     doc.text('Cash Opname · dicetak '+now,PDF_M,H-6);doc.text('Halaman '+i+' dari '+n,W-PDF_M,H-6,{align:'right'});doc.setTextColor(0)}
 }
-function sigDraw(doc,groups,x0,TW,y,dy){
+function sigDraw(doc,groups,x0,TW,y,dy,bold){
   /* tiap judul berada tepat di atas nama-nama miliknya, diberi garis agar jelas kelompoknya */
   const gs=groups.map(g=>{let v=(g.people||[]).filter(p=>p.name||p.role);if(!v.length)v=[{name:'',role:''}];return {t:g.title,v}});
   const units=gs.reduce((s,g)=>s+g.v.length,0),uw=TW/units;let x=x0;
   gs.forEach(g=>{
     const k=g.v.length,gw=k*uw;
-    doc.setFont('times','bold');doc.setFontSize(9);doc.text(g.t+' :',x+gw/2,y,{align:'center'});
-    doc.setLineWidth(.2);doc.line(x+3,y+1.2,x+gw-3,y+1.2);
+    doc.setFont('times','normal');doc.setFontSize(9);doc.text(g.t+' :',x+gw/2,y,{align:'center'});
     g.v.forEach((p,i)=>{
       const cx=x+i*uw+uw/2;
       const fit=(t,fs)=>{let z=fs;doc.setFontSize(z);while(z>5&&doc.getTextWidth(t)>uw-2){z-=.25;doc.setFontSize(z)}};
-      doc.setFont('times','bold');doc.setFontSize(9);let nl=doc.splitTextToSize(p.name||'',uw-2);if(nl.length>2){fit(p.name||'',9);nl=[p.name||'']}nl.forEach((t,q)=>doc.text(t,cx,y+dy+q*3.6,{align:'center'}));const ex=(nl.length-1)*3.6;
-      doc.setFont('times','normal');const rl=p.role?(/^\(/.test(p.role)?p.role:'('+p.role+')'):'';fit(rl,8);doc.text(rl,cx,y+dy+4+ex,{align:'center'});
+      doc.setFont('times',bold?'bold':'normal');doc.setFontSize(9);let nl=doc.splitTextToSize(p.name||'',uw-2);if(nl.length>2){fit(p.name||'',9);nl=[p.name||'']}nl.forEach((t,q)=>doc.text(t,cx,y+dy+q*3.6,{align:'center'}));const ex=(nl.length-1)*3.6;
+      doc.setFont('times','normal');const rl=p.role||'';fit(rl,8);doc.text(rl,cx,y+dy+4+ex,{align:'center'});
     });
     x+=gw;
   });
@@ -1190,12 +1189,12 @@ function pdfBA(doc,d,first){
   doc.setFontSize(9);doc.setFont('times','normal');
   doc.text(ba.closing||'Demikian Berita Acara Cash Opname ini dibuat berdasarkan hasil pemeriksaan yang sebenarnya, untuk dipergunakan sebagaimana mestinya.',M,y);y+=4.5;
   doc.text(ba.medan||'',M,y);y+=5;
-  if(ba.sig&&ba.sig.length)sigDraw(doc,ba.sig,M,TW,y,26);
+  if(ba.sig&&ba.sig.length)sigDraw(doc,ba.sig,M,TW,y,30,false);
   /* lampiran: bila ada 4 tabel (termasuk Kasir) -> halaman portrait, susunan 2x2 seperti dashboard */
   const four=!!(ket.kasir&&ket.kasir.length);
-  doc.addPage([215,330],'portrait');y=M+4;
+  if(four)doc.addPage([215,330],'portrait');else doc.addPage([215,330],'landscape');y=M+4;
   doc.setFont('times','bold');doc.setFontSize(13);doc.text('Lampiran: Rincian Uang dan Transfer — '+(d.label||''),M,y);y+=4;
-  const g3=four?(215-2*M-4)/2:(215-2*M-8)/3;
+  const g3=four?(215-2*M-4)/2:(330-2*M-8)/3;
   const den=(arr,title,sub,set,tgl,x)=>{
     const rows=arr.map(z=>['Rp '+nf0.format(z.den),z.lbr?nf0.format(z.lbr):'-',fmt(z.den*z.lbr)]);
     rows.push([{content:'Total',colSpan:2,styles:{fontStyle:'bold'}},{content:fmt(sub),styles:{fontStyle:'bold'}}]);
@@ -1387,7 +1386,7 @@ function pdfST(doc,d,k,first){
     doc.autoTable({startY:y,margin:{left:M,right:M},tableWidth:TW,theme:'plain',styles:{font:'times',fontSize:8.5,cellPadding:{top:.5,bottom:.5,left:1,right:1},textColor:0},head:[['No.','Note :']],headStyles:{fontStyle:'normal'},body:dd.notes.map(x=>[x.no,x.text]),columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:TW-12}}});
     y=doc.lastAutoTable.finalY+4}
   doc.setFontSize(9);doc.text(stClose(STT),M,y);y+=4.5;doc.text(d.ba.medan||'',M,y);y+=6;
-  sigDraw(doc,sg,M,TW,y,22);
+  sigDraw(doc,sg,M,TW,y,22,true);
   doc.addPage([215,330],'portrait');y=M+4;doc.setFont('times','bold');doc.setFontSize(13);doc.text('Rincian Uang — '+dd.head+' '+(CFG.branches.find(x=>x.key===k)||{}).label,M,y);y+=4;doc.setFont('times','normal');
   const g3=(215-2*M-8)/3,tb=(title,head,rows,x)=>{doc.autoTable(Object.assign({},PDF_GRID,{startY:y,margin:{left:x},tableWidth:g3,head:[[{content:title,colSpan:head.length}],head],body:rows,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.9}),columnStyles:{0:{halign:'left'},1:{halign:'right'},2:{halign:'right'}}}))};
   const den=arr=>arr.map(z=>['Rp '+nf0.format(z.den),z.lbr?nf0.format(z.lbr):'-',fmt(z.den*z.lbr)]);
