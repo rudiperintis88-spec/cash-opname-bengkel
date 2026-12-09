@@ -1137,9 +1137,9 @@ function pdfNew(){const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'l
 const PDF_M=12;
 const PDF_GRID={theme:'grid',styles:{font:'times',fontSize:9,cellPadding:1.3,lineColor:[0,0,0],lineWidth:.1,textColor:[0,0,0],valign:'middle'},headStyles:{fillColor:[217,217,217],textColor:[0,0,0],fontStyle:'bold',halign:'center'}};
 function pdfFooter(doc){
-  const n=doc.internal.getNumberOfPages(),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
+  const n=doc.internal.getNumberOfPages();
   const now=new Date().toLocaleString('id-ID',{dateStyle:'long',timeStyle:'short'});
-  for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('times','normal');doc.setFontSize(8);doc.setTextColor(110);
+  for(let i=1;i<=n;i++){doc.setPage(i);const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();doc.setFont('times','normal');doc.setFontSize(8);doc.setTextColor(110);
     doc.text('Cash Opname · dicetak '+now,PDF_M,H-6);doc.text('Halaman '+i+' dari '+n,W-PDF_M,H-6,{align:'right'});doc.setTextColor(0)}
 }
 function pdfBA(doc,d,first){
@@ -1180,10 +1180,11 @@ function pdfBA(doc,d,first){
       x+=k*uw;
     });
   }
-  /* lampiran */
-  doc.addPage();y=M+4;
+  /* lampiran: bila ada 4 tabel (termasuk Kasir) -> halaman portrait, susunan 2x2 seperti dashboard */
+  const four=!!(ket.kasir&&ket.kasir.length);
+  if(four)doc.addPage([215,330],'portrait');else doc.addPage();y=M+4;
   doc.setFont('times','bold');doc.setFontSize(13);doc.text('Lampiran: Rincian Uang dan Transfer — '+(d.label||''),M,y);y+=4;
-  const g3=(TW-8)/3;
+  const g3=four?(215-2*M-4)/2:(TW-8)/3;
   const den=(arr,title,sub,set,tgl,x)=>{
     const rows=arr.map(z=>['Rp '+nf0.format(z.den),z.lbr?nf0.format(z.lbr):'-',fmt(z.den*z.lbr)]);
     rows.push([{content:'Total',colSpan:2,styles:{fontStyle:'bold'}},{content:fmt(sub),styles:{fontStyle:'bold'}}]);
@@ -1196,8 +1197,8 @@ function pdfBA(doc,d,first){
   doc.autoTable(Object.assign({},PDF_GRID,{startY:y+2,margin:{left:M},tableWidth:g3,head:[[{content:'Pengeluaran yang belum dicatat',colSpan:2}],['Keterangan','Jumlah']],body:exRows,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.9}),columnStyles:{0:{halign:'left'},1:{halign:'right'}}}));
   let fy=doc.lastAutoTable.finalY;
   fy=Math.max(fy,den(ket.kecil,'Pecahan Kas Kecil',rep.kecil,0,'',M+g3+4));
-  fy=Math.max(fy,den(ket.besar,'Pecahan Kas Besar',rep.besar,rep.setoran,rep.setoranTgl,M+2*(g3+4)));
-  if(ket.kasir&&ket.kasir.length){const sy=y;y=fy+4;fy=Math.max(fy,den(ket.kasir,'Pecahan Saldo Kas Besar (Kasir)',rep.kasir,0,'',M));y=sy;}
+  if(four){y=fy+4;const f2=den(ket.kasir,'Pecahan Saldo Kas Besar (Kasir)',rep.kasir,0,'',M);fy=Math.max(f2,den(ket.besar,'Pecahan Kas Besar',rep.besar,rep.setoran,rep.setoranTgl,M+g3+4))}
+  else fy=Math.max(fy,den(ket.besar,'Pecahan Kas Besar',rep.besar,rep.setoran,rep.setoranTgl,M+2*(g3+4)));
   const trows=trList(ket).map((t,i)=>[i+1,t.tgl,t.nama,fmt(t.amt),t.ket,t.bank]);
   trows.push([{content:'Total',colSpan:3,styles:{fontStyle:'bold'}},{content:fmt(trList(ket).reduce((s,t)=>s+t.amt,0)),styles:{fontStyle:'bold'}},'','']);
   if(trList(ket).length)doc.autoTable(Object.assign({},PDF_GRID,{startY:fy+5,margin:{left:M,right:M},head:[[{content:trTitle(ket),colSpan:6}],['No','Tgl','Nama','Jumlah (Rp)','Keterangan','Bank']],body:trows,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.9}),columnStyles:{0:{cellWidth:10,halign:'center'},1:{cellWidth:24},3:{halign:'right',cellWidth:32}}}));
