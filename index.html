@@ -1391,7 +1391,7 @@ function pdfST(doc,d,k,first){
       doc.setFont('times','normal');fit(p.role||'',8);doc.text(p.role||'',cx,y+26,{align:'center'});doc.setFontSize(9)});
     ux+=k2*uw});
   doc.addPage([215,330],'portrait');y=M+4;doc.setFont('times','bold');doc.setFontSize(13);doc.text('Rincian Uang — '+dd.head+' '+(CFG.branches.find(x=>x.key===k)||{}).label,M,y);y+=4;doc.setFont('times','normal');
-  const g3=(215-2*M-8)/3,tb=(title,head,rows,x)=>{doc.autoTable(Object.assign({},PDF_GRID,{startY:y,margin:{left:x},tableWidth:g3,head:[[{content:title,colSpan:head.length}],head],body:rows,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.9}),columnStyles:{0:{halign:'left'},1:{halign:'right'},2:{halign:'right'}}}))};
+  const nT=(STT==='kecil'?2:1)+((d.ket.kasir&&d.ket.kasir.length)?1:0),g3=(215-2*M-4*(nT-1))/nT,tb=(title,head,rows,x)=>{doc.autoTable(Object.assign({},PDF_GRID,{startY:y,margin:{left:x},tableWidth:g3,head:[[{content:title,colSpan:head.length}],head],body:rows,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.9}),columnStyles:{0:{halign:'left'},1:{halign:'right'},2:{halign:'right'}}}))};
   const den=arr=>arr.map(z=>['Rp '+nf0.format(z.den),z.lbr?nf0.format(z.lbr):'-',fmt(z.den*z.lbr)]);
   const tt=(s)=>[{content:'Total',colSpan:2,styles:b},{content:fmt(s),styles:b}];
   if(STT==='kecil'){
