@@ -432,15 +432,15 @@ function parseBA(rows){
   }
   if(o.sigAt!=null){
     const hr=rows[o.sigAt],heads=[];
-    hr.forEach((v,c)=>{if(/oleh/i.test(v||''))heads.push({c,t:String(v).trim().replace(/\s*:$/,'')})});
+    hr.forEach((v,c)=>{if(String(v||'').trim())heads.push({c,t:String(v).trim().replace(/\s*:$/,'')})});
     let rr=-1; for(let r=o.sigAt+1;r<rows.length;r++){ if(rows[r].some(v=>/^\(.+\)$/.test(String(v||'').trim()))){rr=r;break} }
     if(rr>0){
       let nr=rr-1; while(nr>o.sigAt&&!rows[nr].some(v=>String(v||'').trim()))nr--;
-      const groups=heads.map(h=>({title:h.t,people:[]}));
+      const groups=heads.map(h=>({title:h.t,hc:h.c,people:[]}));
       rows[nr].forEach((v,c)=>{
         v=String(v||'').trim(); if(!v)return;
         let gi=-1; heads.forEach((h,k)=>{if(h.c<=c)gi=k}); if(gi<0)gi=0;
-        groups[gi]&&groups[gi].people.push({name:v,role:cell(rows,rr,c)});
+        groups[gi]&&groups[gi].people.push({name:v,role:cell(rows,rr,c),c});
       });
       o.sig=groups;
     }
@@ -1142,26 +1142,25 @@ function pdfFooter(doc){
   for(let i=1;i<=n;i++){doc.setPage(i);const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();doc.setFont('times','normal');doc.setFontSize(8);doc.setTextColor(110);
     doc.text('Cash Opname · dicetak '+now,PDF_M,H-6);doc.text('Halaman '+i+' dari '+n,W-PDF_M,H-6,{align:'right'});doc.setTextColor(0)}
 }
-function sigDraw(doc,groups,x0,TW,y,dy,bold){
-  /* tiap judul berada tepat di atas nama-nama miliknya, diberi garis agar jelas kelompoknya */
-  const gs=groups.map(g=>{let v=(g.people||[]).filter(p=>p.name||p.role);if(!v.length)v=[{name:'',role:''}];return {t:g.title,v}});
-  const units=gs.reduce((s,g)=>s+g.v.length,0),uw=TW/units;let x=x0;
-  gs.forEach(g=>{
-    const k=g.v.length,gw=k*uw;
-    doc.setFont('times','normal');doc.setFontSize(9);doc.text(g.t+' :',x+gw/2,y,{align:'center'});
-    g.v.forEach((p,i)=>{
-      const cx=x+i*uw+uw/2;
-      const fit=(t,fs)=>{let z=fs;doc.setFontSize(z);while(z>5&&doc.getTextWidth(t)>uw-2){z-=.25;doc.setFontSize(z)}};
-      doc.setFont('times',bold?'bold':'normal');doc.setFontSize(9);let nl=doc.splitTextToSize(p.name||'',uw-2);if(nl.length>2){fit(p.name||'',9);nl=[p.name||'']}nl.forEach((t,q)=>doc.text(t,cx,y+dy+q*3.6,{align:'center'}));const ex=(nl.length-1)*3.6;
-      doc.setFont('times','normal');const rl=p.role||'';fit(rl,8);doc.text(rl,cx,y+dy+4+ex,{align:'center'});
-    });
-    x+=gw;
-  });
+function sigDraw(doc,groups,x0,TW,y,dy){
+  /* mengikuti susunan kolom di sheet: nama di kolomnya masing-masing, judul di kolom nama pertama kelompoknya */
+  const cs=[];groups.forEach(g=>{if(g.hc!=null)cs.push(g.hc);(g.people||[]).forEach(p=>{if(p.c!=null)cs.push(p.c)})});
+  if(!cs.length)return;
+  const c0=Math.min(...cs),n=Math.max(...cs)-c0+1,uw=TW/n,cx=c=>x0+(c-c0+.5)*uw;
+  doc.setFont('times','normal');doc.setFontSize(9);
+  groups.forEach(g=>{const pc=(g.people||[]).filter(p=>p.c!=null).map(p=>p.c);if(!pc.length&&g.hc==null)return;const mid=pc.length?(cx(Math.min(...pc))+cx(Math.max(...pc)))/2:cx(g.hc);doc.text(g.title+' :',mid,y,{align:'center'})});
+  groups.forEach(g=>(g.people||[]).forEach(p=>{
+    if(p.c==null)return;
+    const fit=(t,fs)=>{let z=fs;doc.setFontSize(z);while(z>5&&doc.getTextWidth(t)>uw-2){z-=.25;doc.setFontSize(z)}};
+    doc.setFont('times','normal');doc.setFontSize(9);let nl=doc.splitTextToSize(p.name||'',uw-2);if(nl.length>2){fit(p.name||'',9);nl=[p.name||'']}
+    nl.forEach((t,q)=>doc.text(t,cx(p.c),y+dy+q*3.6,{align:'center'}));
+    const ex=(nl.length-1)*3.6,rl=p.role||'';fit(rl,8);doc.text(rl,cx(p.c),y+dy+4+ex,{align:'center'});
+  }));
   doc.setFontSize(9);doc.setFont('times','normal');
 }
 function pdfBA(doc,d,first){
   const {ba,rep,ket}=d,M=PDF_M;
-  doc.addPage([215,330],'portrait');if(first)doc.deletePage(1);
+  if(!first)doc.addPage();
   const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),TW=W-2*M;
   let y=M;
   doc.setFont('times','bold');doc.setFontSize(14);doc.text('BERITA ACARA',W/2,y,{align:'center'});
@@ -1177,19 +1176,19 @@ function pdfBA(doc,d,first){
   });
   doc.autoTable(Object.assign({},PDF_GRID,{startY:y,margin:{left:M,right:M},tableWidth:TW,
     head:[['No.','Description','Saldo akhir di sistem','Pengeluaran yang belum dicatat','Saldo Buku','Opname','Selisih']],body,
-    styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.6}),
-    columnStyles:{0:{cellWidth:10,halign:'center'},1:{cellWidth:50},2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'}}}));
+    styles:Object.assign({},PDF_GRID.styles,{fontSize:9,cellPadding:.6}),
+    columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:86},2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'}}}));
   y=doc.lastAutoTable.finalY+3;
   doc.setFont('times','normal');doc.setFontSize(8.5);doc.text(ba.per||'',M,y);y+=1.5;
   doc.autoTable({startY:y,margin:{left:M,right:M},tableWidth:TW,theme:'plain',styles:{font:'times',fontSize:8.5,cellPadding:{top:.5,bottom:.5,left:1,right:1},textColor:0,valign:'middle'},
-    head:[['No.','Note :']],headStyles:{fontStyle:'normal'},body:rep.notes.map(n=>[n.no,n.text]),columnStyles:{0:{cellWidth:10,halign:'center'},1:{cellWidth:TW-10}}});
+    head:[['No.','Note :']],headStyles:{fontStyle:'normal'},body:rep.notes.map(n=>[n.no,n.text]),columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:TW-12}}});
   y=doc.lastAutoTable.finalY+3;
   const need=9+(ba.sig&&ba.sig.length?36:0);
   if(y+need>H-9){doc.addPage();y=M+4}
   doc.setFontSize(9);doc.setFont('times','normal');
   doc.text(ba.closing||'Demikian Berita Acara Cash Opname ini dibuat berdasarkan hasil pemeriksaan yang sebenarnya, untuk dipergunakan sebagaimana mestinya.',M,y);y+=4.5;
   doc.text(ba.medan||'',M,y);y+=5;
-  if(ba.sig&&ba.sig.length)sigDraw(doc,ba.sig,M,TW,y,30,false);
+  if(ba.sig&&ba.sig.length)sigDraw(doc,ba.sig,M,TW,y,30);
   /* lampiran: bila ada 4 tabel (termasuk Kasir) -> halaman portrait, susunan 2x2 seperti dashboard */
   const four=!!(ket.kasir&&ket.kasir.length);
   if(four)doc.addPage([215,330],'portrait');else doc.addPage([215,330],'landscape');y=M+4;
@@ -1386,7 +1385,11 @@ function pdfST(doc,d,k,first){
     doc.autoTable({startY:y,margin:{left:M,right:M},tableWidth:TW,theme:'plain',styles:{font:'times',fontSize:8.5,cellPadding:{top:.5,bottom:.5,left:1,right:1},textColor:0},head:[['No.','Note :']],headStyles:{fontStyle:'normal'},body:dd.notes.map(x=>[x.no,x.text]),columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:TW-12}}});
     y=doc.lastAutoTable.finalY+4}
   doc.setFontSize(9);doc.text(stClose(STT),M,y);y+=4.5;doc.text(d.ba.medan||'',M,y);y+=6;
-  sigDraw(doc,sg,M,TW,y,22,true);
+  const units=sg.reduce((s,g)=>s+g.people.length,0),uw=(TW-12)/units;let ux=M+12;
+  sg.forEach(g=>{const k2=g.people.length;doc.text(g.title+' :',ux+k2*uw/2,y,{align:'center'});
+    g.people.forEach((p,i)=>{if(!p.name&&i>0)return;const cx=ux+i*uw+uw/2;doc.setFont('times','bold');doc.text(p.name||'',cx,y+22,{align:'center',maxWidth:uw-4});
+      doc.setFont('times','normal');doc.setFontSize(8);doc.text(p.role||'',cx,y+26,{align:'center',maxWidth:uw-4});doc.setFontSize(9)});
+    ux+=k2*uw});
   doc.addPage([215,330],'portrait');y=M+4;doc.setFont('times','bold');doc.setFontSize(13);doc.text('Rincian Uang — '+dd.head+' '+(CFG.branches.find(x=>x.key===k)||{}).label,M,y);y+=4;doc.setFont('times','normal');
   const g3=(215-2*M-8)/3,tb=(title,head,rows,x)=>{doc.autoTable(Object.assign({},PDF_GRID,{startY:y,margin:{left:x},tableWidth:g3,head:[[{content:title,colSpan:head.length}],head],body:rows,styles:Object.assign({},PDF_GRID.styles,{fontSize:8,cellPadding:.9}),columnStyles:{0:{halign:'left'},1:{halign:'right'},2:{halign:'right'}}}))};
   const den=arr=>arr.map(z=>['Rp '+nf0.format(z.den),z.lbr?nf0.format(z.lbr):'-',fmt(z.den*z.lbr)]);
