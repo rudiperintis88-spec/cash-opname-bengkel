@@ -207,7 +207,7 @@ table.ba td.diff{font-weight:700;color:var(--warn);background:var(--warnbg)}
 .sign{margin-top:8px}
 .sign td{border:none;text-align:center;vertical-align:bottom;padding:2px 6px}
 .sign .gh{font-weight:600;padding-bottom:62px}
-.sign .nm{font-weight:700;text-decoration:underline;padding-top:6px}
+.sign .nm{font-weight:700;padding-top:6px}
 .sign .rl{color:var(--mut);font-size:12.5px}
 .lamp{margin-top:26px}
 .tab .cnt{display:inline-block;min-width:20px;margin-left:7px;padding:0 6px;border-radius:10px;background:var(--amberbg);color:var(--amber);font-size:12px;line-height:20px;text-align:center}
@@ -1361,7 +1361,7 @@ async function exportStXlsx(opt){
       r++;ws.getCell(r,1).value=stClose(STT);ws.getCell(r,1).font={name:'Times New Roman'};r++;ws.getCell(r,1).value=d.ba.medan;ws.getCell(r,1).font={name:'Times New Roman'};r+=2;
       let col=2;
       sg.forEach(g=>{const c1=ws.getCell(r,col);c1.value=g.title+' :';c1.font={name:'Times New Roman',size:9};c1.alignment={horizontal:'center',wrapText:true};if(g.people.length>1)ws.mergeCells(r,col,r,col+g.people.length-1);
-        g.people.forEach((p,i)=>{if(!p.name&&i>0)return;const c=ws.getCell(r+4,col+i);c.value=p.name;c.font={bold:true,underline:true,name:'Times New Roman',size:9};c.alignment={horizontal:'center',wrapText:true};const c2=ws.getCell(r+5,col+i);c2.value=p.role;c2.font={name:'Times New Roman',size:8};c2.alignment={horizontal:'center',wrapText:true}});
+        g.people.forEach((p,i)=>{if(!p.name&&i>0)return;const c=ws.getCell(r+4,col+i);c.value=p.name;c.font={bold:true,name:'Times New Roman',size:9};c.alignment={horizontal:'center',wrapText:true};const c2=ws.getCell(r+5,col+i);c2.value=p.role;c2.font={name:'Times New Roman',size:8};c2.alignment={horizontal:'center',wrapText:true}});
         col+=g.people.length});
       ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
       ws=wb.addWorksheet(opt?'Rincian ST '+(STT==='kecil'?'Kas Kecil':'Kasir'):'Rincian '+b.label);[4,30,22,22,18,18,18].forEach((w,i)=>ws.getColumn(i+1).width=w);
