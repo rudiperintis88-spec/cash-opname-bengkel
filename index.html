@@ -394,7 +394,21 @@ function parseKet(rows){
       out.pph={cols:best.cols.map(x=>({key:x.key,title:x.title})),rows:items,total:r2(items.reduce((s,x)=>s+x.amt,0)),sheetTotal};
     }
   }
-  out.ex={}; /* Keterangan Selisih tidak dibaca; gunakan baris "Transaksi belum approve" di tabel transfer */
+  /* --- Keterangan Selisih: judul "Keterangan Selisih", lalu kolom No | Keterangan | Jumlah --- */
+  out.ex={};
+  {let tr=-1,tc=0;
+    for(let r=0;r<N&&tr<0;r++)(rows[r]||[]).forEach((v,c)=>{if(tr<0&&/^keterangan selisih/.test(norm(v))){tr=r;tc=c}});
+    if(tr>=0){
+      let hr=-1,f=null;
+      for(let r=tr;r<=tr+3&&r<N&&hr<0;r++){const g=findCols(rows,r,{no:(n,c)=>(n==='no'||n==='no.')&&c>=tc,ket:(n,c)=>n==='keterangan'&&c>=tc,jml:(n,c)=>/^jumlah/.test(n)&&c>=tc,bank:(n,c)=>n==='bank'&&c>=tc});if(g.no!=null&&g.ket!=null&&g.jml!=null){hr=r;f=g}}
+      if(hr>=0)for(let r=hr+1;r<N;r++){
+        const no=cell(rows,r,f.no).toLowerCase(),ket=cell(rows,r,f.ket),amt=parseNum(cell(rows,r,f.jml)),bk=f.bank!=null?cell(rows,r,f.bank):'';
+        if(!no&&!ket&&amt==null){if(r>hr+1)break;else continue}
+        if(!ket||!amt)continue;
+        (out.ex[no||(bk?'@bank':'@auto')]=out.ex[no||(bk?'@bank':'@auto')]||[]).push({ket,amt:Math.abs(amt),bank:bk,no0:no});
+      }
+    }
+  }
   return out;
 }
 /* ===================== PARSE SHEET BERITA ACARA ===================== */
