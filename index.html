@@ -1303,14 +1303,14 @@ function stSet(k,t,f,v){const id=k+'|'+t,s=Object.assign({},ST_NAMES[id]||{});s[
 function stClose(t){return 'Demikian Berita Acara Serah Terima '+(t==='kecil'?'Kas Kecil':'Kasir')+' ini dibuat dengan sebenarnya, untuk dipergunakan sebagaimana mestinya.'}
 function stDoc(d,t){
   const rep=d.rep,keep=r=>t==='kecil'?r.kind==='kk':(r.kind==='pen'||r.kind==='pit'||r.kind==='oth'||r.kind==='ksr');
-  const secs=[];
+  const secs=[];let seq=0;
   rep.sections.forEach(sec=>{
     if(sec.heading)return;
-    const rows=sec.rows.filter(keep);if(!rows.length)return;
+    const rows=sec.rows.filter(keep).map(r=>{const nn=Object.assign({},r);nn._no0=String(r.no);nn.no=++seq;return nn});if(!rows.length)return;
     secs.push({rows,dec:sec.dec,total:{c:r2(rows.reduce((s,x)=>s+x.c,0)),d:r2(rows.reduce((s,x)=>s+x.d,0)),f:r2(rows.reduce((s,x)=>s+x.f,0)),g:r2(rows.reduce((s,x)=>s+x.g,0)),h:r2(rows.reduce((s,x)=>s+x.h,0))}});
   });
-  const nos=new Set(secs.flatMap(s=>s.rows.map(r=>String(r.no))));
-  const notes=rep.notes.filter(n=>nos.has(String(n.no)));
+  const map={};secs.forEach(s=>s.rows.forEach(r=>{map[r._no0]=r.no}));
+  const notes=rep.notes.filter(n=>String(n.no) in map).map(n=>Object.assign({},n,{no:map[String(n.no)]}));
   const title=(d.ba.title||'').replace(/^Cash Opname/i,t==='kecil'?'Serah Terima Kas Kecil':'Serah Terima Kasir');
   return {secs,notes,title,head:ST_TITLE[t]};
 }
